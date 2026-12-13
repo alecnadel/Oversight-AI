@@ -21,6 +21,15 @@ docker compose -f docker-compose.base44.yml up -d
 Then open <http://localhost:3000>. The dashboard is served on port 3000 and `/api` is proxied
 to the API service, so there is a single origin in development.
 
+## Tests
+
+```bash
+docker compose -f docker-compose.base44.yml exec -T api npm test
+```
+
+`server/analytics.test.js` covers the value-score, utilisation and recommendation logic:
+flagging thresholds, savings maths, ordering and idle-seat detection.
+
 ## Prototype data
 
 `server/seed.js` holds a deterministic snapshot of four SME clients, 19 AI subscriptions and
