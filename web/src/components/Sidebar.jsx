@@ -1,16 +1,18 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   Bell,
   Building2,
   CheckCheck,
   Layers,
   LayoutDashboard,
-  Sparkles,
   Users,
 } from 'lucide-react';
+import Brand from './Brand.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { initials } from '../lib/format.js';
 
 const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/demo', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/subscriptions', label: 'Subscriptions', icon: Layers },
   { to: '/seats', label: 'Seats', icon: Users },
   { to: '/alerts', label: 'Alerts', icon: Bell, badge: 'alerts' },
@@ -18,21 +20,8 @@ const NAV = [
   { to: '/clients', label: 'Clients', icon: Building2 },
 ];
 
-function Brand() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className="grid h-9 w-9 place-items-center rounded-xl bg-lime text-ink">
-        <Sparkles size={17} strokeWidth={2.4} />
-      </div>
-      <div>
-        <p className="text-sm font-semibold leading-tight text-white">Oversight AI</p>
-        <p className="text-[11px] text-white/45">AI credit oversight</p>
-      </div>
-    </div>
-  );
-}
-
 export default function Sidebar({ counts }) {
+  const { user, signout } = useAuth();
   const badgeFor = (key) => (counts && counts[key] ? counts[key] : 0);
 
   return (
@@ -73,21 +62,60 @@ export default function Sidebar({ counts }) {
         </nav>
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45">Prototype data</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45">Sample portfolio</p>
           <p className="mt-1.5 text-xs leading-relaxed text-white/55">
-            Sample SME portfolio seeded locally so the cost-savings model is visible end to end.
+            Four seeded SME clients showing the full oversight model. Create an account to analyse your own stack.
           </p>
         </div>
 
-        <div className="mt-4 flex items-center gap-2.5 border-t border-white/10 pt-4">
-          <div className="grid h-8 w-8 place-items-center rounded-full bg-lime text-[11px] font-bold text-ink">
-            AM
+        {user ? (
+          <div className="mt-4 border-t border-white/10 pt-4">
+            <div className="flex items-center gap-2.5">
+              <div className="grid h-8 w-8 place-items-center rounded-full bg-lime text-[11px] font-bold text-ink">
+                {initials(user.name)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-white">{user.name}</p>
+                <p className="truncate text-[11px] text-white/45">
+                  {user.company || (user.accountType === 'business' ? 'Business' : 'Individual')}
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <Link
+                to="/workspace"
+                className="flex-1 rounded-full bg-white/10 px-3 py-1.5 text-center text-[11px] font-semibold text-white hover:bg-white/15"
+              >
+                My workspace
+              </Link>
+              <button
+                type="button"
+                onClick={signout}
+                className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white/70 hover:text-white"
+              >
+                Sign out
+              </button>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-white">Alex Morgan</p>
-            <p className="truncate text-[11px] text-white/45">Oversight lead</p>
+        ) : (
+          <div className="mt-4 border-t border-white/10 pt-4">
+            <p className="text-[11px] text-white/45">You’re viewing the sample portfolio</p>
+            <div className="mt-2 flex gap-2">
+              <Link
+                to="/signup"
+                className="flex-1 rounded-full bg-lime px-3 py-1.5 text-center text-[11px] font-semibold text-ink"
+              >
+                Create account
+              </Link>
+              <Link
+                to="/signin"
+                className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white/70 hover:text-white"
+              >
+                Sign in
+              </Link>
+            </div>
           </div>
-        </div>
+        )}
       </aside>
 
       <div className="lg:hidden">
@@ -110,6 +138,15 @@ export default function Sidebar({ counts }) {
               {item.label}
             </NavLink>
           ))}
+          {user ? (
+            <Link to="/workspace" className="flex shrink-0 items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-xs font-semibold text-ink">
+              My workspace
+            </Link>
+          ) : (
+            <Link to="/signup" className="flex shrink-0 items-center gap-1.5 rounded-full bg-lime px-3 py-1.5 text-xs font-semibold text-ink">
+              Create account
+            </Link>
+          )}
         </nav>
       </div>
     </>

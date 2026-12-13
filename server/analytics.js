@@ -2,7 +2,11 @@ const round = (n) => Math.round(n * 100) / 100;
 const IDLE_AFTER_DAYS = 21;
 
 export const utilizationOf = (sub) =>
-  sub.creditsIncluded ? sub.creditsUsed / sub.creditsIncluded : 0;
+  typeof sub.utilization === 'number' && Number.isFinite(sub.utilization)
+    ? sub.utilization
+    : sub.creditsIncluded
+      ? sub.creditsUsed / sub.creditsIncluded
+      : 0;
 
 const toolFor = (db, id) => db.tools.find((t) => t.id === id) || { name: id, color: '#64748b', category: 'Other' };
 const clientFor = (db, id) => db.clients.find((c) => c.id === id) || { name: id };
@@ -28,63 +32,82 @@ export function enrichSubscriptions(db, clientId = 'all') {
     });
 }
 
-export function buildRecommendations(db, subscriptions) {
-  const recs = [];
-  for (const sub of subscriptions) {
-    const util = utilizationOf(sub);
-    const idleSeats = db.seats.filter(
-      (seat) => seat.subscriptionId === sub.id && seat.lastActiveDays >= IDLE_AFTER_DAYS,
-    ).length;
-    const base = {
-      id: `rec_${sub.id}`,
-      subscriptionId: sub.id,
-      clientId: sub.clientId,
-      clientName: sub.clientName,
-      toolName: sub.toolName,
-      toolColor: sub.toolColor,
-      utilization: util,
-      valueScore: sub.valueScore,
-    };
+// Default efficiency thresholds. A workspace can override each one.
+export const DEFAULT_THRESHOLDS = {
+  cancelBelow: 0.25,
+  downgradeBelow: 0.45,
+  reclaimMinSeats: 2,
+  reviewScoreBelow: 55,
+  idleDays: IDLE_AFTER_DAYS,
+};
 
-    if (util < 0.25) {
-      recs.push({
-        ...base,
-        kind: 'cancel',
-        confidence: 'High',
-        title: `Cancel ${sub.toolName}`,
-        detail: `${Math.round(util * 100)}% of included credits used across ${sub.seats} seats. Value score ${sub.valueScore}/100.`,
-        monthlySavings: sub.monthlyCost,
-      });
-    } else if (util < 0.45) {
-      recs.push({
-        ...base,
-        kind: 'downgrade',
-        confidence: 'Medium',
-        title: `Downgrade ${sub.toolName}`,
-        detail: `${Math.round(util * 100)}% utilisation on the ${sub.plan} plan — a smaller plan covers the current workload.`,
-        monthlySavings: round(sub.monthlyCost * 0.4),
-      });
-    } else if (idleSeats >= 2) {
-      recs.push({
-        ...base,
-        kind: 'reclaim',
-        confidence: 'High',
-        title: `Reclaim ${idleSeats} idle seats on ${sub.toolName}`,
-        detail: `${idleSeats} of ${sub.seats} seats unused for ${IDLE_AFTER_DAYS}+ days at NZD ${sub.unitCost}/seat.`,
-        monthlySavings: round(idleSeats * sub.unitCost),
-      });
-    } else if (sub.valueScore < 55) {
-      recs.push({
-        ...base,
-        kind: 'review',
-        confidence: 'Medium',
-        title: `Review ${sub.toolName} usage`,
-        detail: `Value score ${sub.valueScore}/100 — usage is steady but outcomes are thin. Worth a 30-day trial review.`,
-        monthlySavings: round(sub.monthlyCost * 0.25),
-      });
-    }
+export function recommendationFor(sub, thresholds = DEFAULT_THRESHOLDS) {
+  const util = utilizationOf(sub);
+  const idleSeats = sub.idleSeats || 0;
+  const base = {
+    id: `rec_${sub.id}`,
+    subscriptionId: sub.id,
+    clientId: sub.clientId,
+    clientName: sub.clientName,
+    toolName: sub.toolName,
+    toolColor: sub.toolColor,
+    utilization: util,
+    valueScore: sub.valueScore,
+  };
+
+  if (util < thresholds.cancelBelow) {
+    return {
+      ...base,
+      kind: 'cancel',
+      confidence: 'High',
+      title: `Cancel ${sub.toolName}`,
+      detail: `${Math.round(util * 100)}% of included credits used across ${sub.seats} seats. Value score ${sub.valueScore}/100.`,
+      monthlySavings: sub.monthlyCost,
+    };
   }
-  return recs.sort((a, b) => b.monthlySavings - a.monthlySavings);
+  if (util < thresholds.downgradeBelow) {
+    return {
+      ...base,
+      kind: 'downgrade',
+      confidence: 'Medium',
+      title: `Downgrade ${sub.toolName}`,
+      detail: `${Math.round(util * 100)}% utilisation on the ${sub.plan} plan — a smaller plan covers the current workload.`,
+      monthlySavings: round(sub.monthlyCost * 0.4),
+    };
+  }
+  if (idleSeats >= thresholds.reclaimMinSeats) {
+    return {
+      ...base,
+      kind: 'reclaim',
+      confidence: 'High',
+      title: `Reclaim ${idleSeats} idle seats on ${sub.toolName}`,
+      detail: `${idleSeats} of ${sub.seats} seats unused for ${thresholds.idleDays}+ days at NZD ${sub.unitCost}/seat.`,
+      monthlySavings: round(idleSeats * sub.unitCost),
+    };
+  }
+  if (sub.valueScore < thresholds.reviewScoreBelow) {
+    return {
+      ...base,
+      kind: 'review',
+      confidence: 'Medium',
+      title: `Review ${sub.toolName} usage`,
+      detail: `Value score ${sub.valueScore}/100 — usage is steady but outcomes are thin. Worth a 30-day trial review.`,
+      monthlySavings: round(sub.monthlyCost * 0.25),
+    };
+  }
+  return null;
+}
+
+export function buildRecommendations(db, subscriptions, thresholds = DEFAULT_THRESHOLDS) {
+  return subscriptions
+    .map((sub) => {
+      const idleSeats = db.seats.filter(
+        (seat) => seat.subscriptionId === sub.id && seat.lastActiveDays >= thresholds.idleDays,
+      ).length;
+      return recommendationFor({ ...sub, idleSeats }, thresholds);
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.monthlySavings - a.monthlySavings);
 }
 
 function clientMetrics(db, clientId) {
