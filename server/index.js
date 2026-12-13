@@ -9,6 +9,7 @@ import {
   listSeats,
   enrichSubscriptions,
 } from './analytics.js';
+import { syncThresholdAlerts } from './threshold-alerts.js';
 
 const app = express();
 const port = Number(process.env.PORT || 8000);
@@ -56,6 +57,10 @@ app.get('/api/alerts', (req, res) => {
   res.json(listAlerts(readDb(), { clientId: req.query.clientId || 'all', status: req.query.status || 'all' }));
 });
 
+app.post('/api/alerts/sync', (_req, res) => {
+  res.json(writeDb((db) => syncThresholdAlerts(db)));
+});
+
 app.patch('/api/alerts/:id', (req, res) => {
   const { status } = req.body || {};
   if (!['open', 'acknowledged', 'resolved'].includes(status)) {
@@ -66,6 +71,9 @@ app.patch('/api/alerts/:id', (req, res) => {
     if (!alert) return null;
     alert.status = status;
     alert.updatedAt = new Date().toISOString();
+    // A manual resolution is respected until the usage recovers and drops again.
+    alert.resolvedAt = status === 'resolved' ? alert.updatedAt : null;
+    alert.autoResolved = false;
     return alert;
   });
   if (!updated) return res.status(404).json({ error: 'alert not found' });
