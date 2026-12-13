@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildSeed, SEED_VERSION } from './seed.js';
+import { syncThresholdAlerts } from './threshold-alerts.js';
 
 const dataDir = process.env.DATA_DIR || path.resolve('data');
 const file = path.join(dataDir, 'db.json');
@@ -25,6 +26,9 @@ function ensure() {
     cache = buildSeed();
     persist();
   }
+  // Raise, refresh or auto-resolve the usage-threshold alerts on every load.
+  const summary = syncThresholdAlerts(cache);
+  if (summary.created || summary.updated || summary.resolved || summary.reopened) persist();
   return cache;
 }
 

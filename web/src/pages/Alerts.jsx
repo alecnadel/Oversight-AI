@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApi, apiPatch } from '../lib/api.js';
+import { useApi, apiPatch, apiPost } from '../lib/api.js';
 import { useClientFilter } from '../App.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Badge from '../components/Badge.jsx';
@@ -19,6 +19,7 @@ export default function Alerts() {
   const { data, error, refresh } = useApi(`/api/alerts?clientId=${clientId}`);
   const [tab, setTab] = useState('open');
   const [busy, setBusy] = useState(null);
+  const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const update = async (alert, status) => {
@@ -28,9 +29,34 @@ export default function Alerts() {
       await apiPatch(`/api/alerts/${alert.id}`, { status });
       refresh();
     } catch (err) {
-      setNotice(`Couldn’t update “${alert.title}”: ${err.message}`);
+      setNotice({ tone: 'error', text: `Couldn’t update “${alert.title}”: ${err.message}` });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const recheckUsage = async () => {
+    setSyncing(true);
+    setNotice(null);
+    try {
+      const summary = await apiPost('/api/alerts/sync');
+      const changes = [
+        summary.created && `${summary.created} new`,
+        summary.reopened && `${summary.reopened} reopened`,
+        summary.updated && `${summary.updated} updated`,
+        summary.resolved && `${summary.resolved} cleared`,
+      ].filter(Boolean);
+      setNotice({
+        tone: 'ok',
+        text: changes.length
+          ? `Usage re-checked — ${changes.join(', ')}.`
+          : 'Usage re-checked — every tool is above its efficiency threshold.',
+      });
+      refresh();
+    } catch (err) {
+      setNotice({ tone: 'error', text: `Couldn’t re-check usage: ${err.message}` });
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -45,7 +71,17 @@ export default function Alerts() {
       <PageHeader
         eyebrow="Alerts"
         title="What needs a decision this cycle"
-        description="Budget breaches, renewals, overlapping tools and idle licences — raised automatically, closed with a click."
+        description="Raised automatically when a tool drops below its efficiency threshold, alongside budget, renewal and overlap notices."
+        actions={
+          <button
+            type="button"
+            className="btn-ghost px-3.5 py-1.5 text-xs"
+            onClick={recheckUsage}
+            disabled={syncing}
+          >
+            {syncing ? 'Checking…' : 'Re-check usage'}
+          </button>
+        }
       />
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -67,8 +103,14 @@ export default function Alerts() {
       </div>
 
       {notice && (
-        <p className="mb-3 rounded-xl border border-rose/30 bg-rose-soft px-4 py-2.5 text-xs font-medium text-rose">
-          {notice}
+        <p
+          className={`mb-3 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            notice.tone === 'error'
+              ? 'border-rose/30 bg-rose-soft text-rose'
+              : 'border-moss/30 bg-moss-soft text-moss'
+          }`}
+        >
+          {notice.text}
         </p>
       )}
 
