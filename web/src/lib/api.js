@@ -1,30 +1,45 @@
 import { useEffect, useState } from 'react';
 
-export async function apiGet(path) {
-  const res = await fetch(path, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return res.json();
+const TOKEN_KEY = 'oversight_token';
+
+export const getToken = () => {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const setToken = (token) => {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage can be unavailable in private modes; the cookie still works there.
+  }
+};
+
+async function request(path, { method = 'GET', body } = {}) {
+  const token = getToken();
+  const res = await fetch(path, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((payload && payload.error) || `Request failed (${res.status})`);
+  return payload;
 }
 
-export async function apiPost(path, body = {}) {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return res.json();
-}
-
-export async function apiPatch(path, body) {
-  const res = await fetch(path, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return res.json();
-}
+export const apiGet = (path) => request(path);
+export const apiPost = (path, body = {}) => request(path, { method: 'POST', body });
+export const apiPut = (path, body = {}) => request(path, { method: 'PUT', body });
+export const apiPatch = (path, body = {}) => request(path, { method: 'PATCH', body });
+export const apiDelete = (path) => request(path, { method: 'DELETE' });
 
 export function useApi(path) {
   const [data, setData] = useState(null);

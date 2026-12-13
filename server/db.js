@@ -26,9 +26,23 @@ function ensure() {
     cache = buildSeed();
     persist();
   }
+
+  // Accounts and sessions were added after the first seed was written.
+  let migrated = false;
+  if (!Array.isArray(cache.users)) {
+    cache.users = [];
+    migrated = true;
+  }
+  if (!Array.isArray(cache.sessions)) {
+    cache.sessions = [];
+    migrated = true;
+  }
+
   // Raise, refresh or auto-resolve the usage-threshold alerts on every load.
   const summary = syncThresholdAlerts(cache);
-  if (summary.created || summary.updated || summary.resolved || summary.reopened) persist();
+  if (migrated || summary.created || summary.updated || summary.resolved || summary.reopened) {
+    persist();
+  }
   return cache;
 }
 
