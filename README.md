@@ -44,6 +44,22 @@ so without a persistent volume mounted there, every redeploy resets the app to t
 container needs no external services or credentials. Any Docker host works (Render, Railway,
 Fly.io, a VPS); mount a disk/volume at `/data` and expose the server's port.
 
+### Render
+
+`render.yaml` is a Render blueprint for exactly that setup — Docker service, health check on
+`/api/health`, and a 1 GB disk mounted at `/data`:
+
+1. In the [Render dashboard](https://dashboard.render.com), choose **New → Blueprint** and pick
+   this repository. Render reads `render.yaml` and shows the `oversight-ai` service.
+2. **Apply** — the first build takes a few minutes and produces
+   `https://oversight-ai.onrender.com` (Render appends a suffix if that name is taken).
+3. Send testers the URL. They create their own account on `/signup`; nothing else is needed.
+
+Render injects `PORT` itself; the server listens on it. The disk requires a paid instance type
+(Starter) — persistent disks are not available on the free plan, and without one the app resets
+to the seed on every deploy or spin-down. `autoDeploy` rebuilds the service on each push to the
+tracked branch.
+
 ## Routes
 
 | Route | What it shows |
