@@ -22,6 +22,28 @@ docker compose -f docker-compose.base44.yml up -d
 Then open <http://localhost:3000>. The app is served on port 3000 and `/api` is proxied
 to the API service, so there is a single origin in development.
 
+## Deploy
+
+`Dockerfile` builds a production image in which one Node process serves the built React app
+and the API on the same origin (no CORS, no separate frontend host):
+
+```bash
+docker build -t oversight-ai .
+docker run -p 8000:8000 -v oversight_data:/data oversight-ai
+```
+
+Open <http://localhost:8000>. Environment:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8000` | Port the server listens on (bind to the host's `$PORT` if it sets one) |
+| `DATA_DIR` | `/data` | Directory holding `db.json` — **must be a persistent volume** |
+
+Accounts, workspaces, check-ins and alert/approval decisions all live in `DATA_DIR/db.json`,
+so without a persistent volume mounted there, every redeploy resets the app to the seed. The
+container needs no external services or credentials. Any Docker host works (Render, Railway,
+Fly.io, a VPS); mount a disk/volume at `/data` and expose the server's port.
+
 ## Routes
 
 | Route | What it shows |
