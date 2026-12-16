@@ -1,4 +1,7 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readDb, writeDb } from './db.js';
 import {
   buildOverview,
@@ -297,6 +300,18 @@ app.post('/api/workspace/checkins', requireUser, (req, res) => {
   if (result.error) return res.status(400).json({ error: result.error });
   return res.status(201).json(result);
 });
+
+// Production serves the built SPA from the same origin as the API, so one Node
+// process runs the whole app. In development the Vite dev server serves the
+// frontend and proxies /api here, so there is no dist directory and this is skipped.
+const webDist = fileURLToPath(new URL('../web/dist/', import.meta.url));
+if (fs.existsSync(path.join(webDist, 'index.html'))) {
+  app.use(express.static(webDist, { index: false }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    return res.sendFile(path.join(webDist, 'index.html'));
+  });
+}
 
 app.listen(port, '0.0.0.0', () => {
   console.log(`oversight-api listening on ${port}`);
